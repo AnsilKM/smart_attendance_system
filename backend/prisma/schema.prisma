@@ -1,0 +1,167 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveType {
+  SICK
+  CASUAL
+  ANNUAL
+  MATERNITY
+  PATERNITY
+  UNPAID
+}
+
+// ─────────────────────────────────────────────────────────────────
+// USER
+// ─────────────────────────────────────────────────────────────────
+
+model User {
+  id            String   @id @default(uuid())
+  employeeId    String   @unique
+  email         String   @unique
+  password      String
+  firstName     String
+  lastName      String
+  phone         String
+  companyName   String
+  role          Role     @default(EMPLOYEE)
+  department    String
+  designation   String
+  joiningDate   DateTime @default(now())
+  faceImagePath String?  // Path to stored face image
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  attendance    Attendance[]
+  leaveRequests Leave[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REFRESH TOKEN
+// ─────────────────────────────────────────────────────────────────
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  isRevoked Boolean  @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ATTENDANCE
+// ─────────────────────────────────────────────────────────────────
+
+model Attendance {
+  id              String           @id @default(uuid())
+  userId          String
+  date            DateTime         @db.Date
+  checkInTime     DateTime?
+  checkOutTime    DateTime?
+  status          AttendanceStatus @default(ABSENT)
+  checkInLat      Float?
+  checkInLng      Float?
+  checkOutLat     Float?
+  checkOutLng     Float?
+  geofenceId      String?
+  faceVerified    Boolean          @default(false)
+  gpsVerified     Boolean          @default(false)
+  workingHours    Float?
+  notes           String?
+  isSynced        Boolean          @default(true) // For offline sync
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  geofence  Geofence?  @relation(fields: [geofenceId], references: [id])
+
+  @@unique([userId, date])
+  @@map("attendance")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// LEAVE
+// ─────────────────────────────────────────────────────────────────
+
+model Leave {
+  id          String      @id @default(uuid())
+  userId      String
+  type        LeaveType
+  startDate   DateTime    @db.Date
+  endDate     DateTime    @db.Date
+  reason      String
+  status      LeaveStatus @default(PENDING)
+  adminNote   String?
+  appliedAt   DateTime    @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?     // Admin userId
+  totalDays   Int
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("leaves")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// GEOFENCE
+// ─────────────────────────────────────────────────────────────────
+
+model Geofence {
+  id           String   @id @default(uuid())
+  name         String
+  address      String?
+  latitude     Float
+  longitude    Float
+  radiusMeters Float   @default(100)
+  isActive     Boolean  @default(true)
+  isMain       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  attendance Attendance[]
+
+  @@map("geofences")
+}
